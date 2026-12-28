@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Lock, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Lock, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { formatINR, generateOrderId } from '../lib/formatters';
+import {
+  createRazorpayOrder,
+  loadRazorpayScript,
+  verifyRazorpayPayment,
+} from '../lib/razorpay';
 
 const INITIAL_FORM = {
   name: '',
@@ -22,11 +27,17 @@ export default function CheckoutModal() {
   } = useCart();
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
+  const [status, setStatus] = useState('idle'); // idle | creating | verifying
+  const [paymentError, setPaymentError] = useState('');
+  const [showDemoFallback, setShowDemoFallback] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   const handleClose = useCallback(() => {
     setForm(INITIAL_FORM);
     setErrors({});
+    setStatus('idle');
+    setPaymentError('');
+    setShowDemoFallback(false);
     setConfirmedOrder(null);
     closeCheckout();
   }, [closeCheckout]);
@@ -34,16 +45,17 @@ export default function CheckoutModal() {
   useEffect(() => {
     if (!isCheckoutOpen) return undefined;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') handleClose();
+      if (event.key === 'Escape' && status === 'idle') handleClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCheckoutOpen, handleClose]);
+  }, [isCheckoutOpen, status, handleClose]);
 
   if (!isCheckoutOpen) return null;
 
   const shippingFee = subtotal >= 2999 || subtotal === 0 ? 0 : 149;
   const grandTotal = discountedSubtotal + shippingFee;
+  const isBusy = status !== 'idle';
 
   function validate() {
     const nextErrors = {};
@@ -61,32 +73,143 @@ export default function CheckoutModal() {
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    if (!validate()) return;
-
-    const orderSnapshot = {
-      orderId: generateOrderId(),
+  function completeOrder({ mode, orderId, paymentId = null, totals = null }) {
+    const snapshot = {
+      mode, // 'razorpay' | 'demo'
+      orderId,
+      paymentId,
       customer: {
         name: form.name.trim(),
         phone: form.phone.trim(),
         address: form.address.trim(),
       },
       items: items.map((entry) => ({ ...entry })),
-      subtotal,
-      couponCode: discountAmount > 0 && appliedCoupon ? appliedCoupon.code : null,
-      discountAmount,
-      shippingFee,
-      total: grandTotal,
+      subtotal: totals?.subtotal ?? subtotal,
+      couponCode:
+        totals?.couponCode ?? (discountAmount > 0 && appliedCoupon ? appliedCoupon.code : null),
+      discountAmount: totals?.discountAmount ?? discountAmount,
+      shippingFee: totals?.shippingFee ?? shippingFee,
+      total: totals?.total ?? grandTotal,
       placedAt: new Date().toLocaleDateString('en-IN', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
       }),
     };
-
-    setConfirmedOrder(orderSnapshot);
+    setConfirmedOrder(snapshot);
+    setStatus('idle');
+    setPaymentError('');
+    setShowDemoFallback(false);
     clearCart();
+  }
+
+  function handleDemoOrder() {
+    if (!validate()) return;
+    completeOrder({
+      mode: 'demo',
+      orderId: generateOrderId(),
+    });
+  }
+
+  async function handleRazorpaySubmit(event) {
+    event.preventDefault();
+    if (!validate()) return;
+
+    setPaymentError('');
+    setShowDemoFallback(false);
+    setStatus('creating');
+
+    try {
+      const [scriptLoaded, orderData] = await Promise.all([
+        loadRazorpayScript(),
+        createRazorpayOrder({
+          items,
+          couponCode: appliedCoupon?.code || '',
+          customer: {
+            name: form.name.trim(),
+            phone: form.phone.trim(),
+            address: form.address.trim(),
+          },
+        }),
+      ]);
+
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error('Could not load Razorpay Checkout. Check your internet connection.');
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'Kora Studio',
+        description: `Order · ${items.reduce((sum, entry) => sum + entry.quantity, 0)} item(s)`,
+        order_id: orderData.orderId,
+        prefill: {
+          name: form.name.trim(),
+          contact: form.phone.trim(),
+        },
+        notes: {
+          address: form.address.trim(),
+          couponCode: orderData.couponCode || '',
+        },
+        theme: {
+          color: '#1c1917',
+        },
+        modal: {
+          ondismiss: () => {
+            setStatus('idle');
+            setPaymentError('Payment cancelled. Your cart is unchanged.');
+          },
+        },
+        handler: async (paymentResponse) => {
+          setStatus('verifying');
+          setPaymentError('');
+          try {
+            const verification = await verifyRazorpayPayment(paymentResponse);
+            if (!verification.verified) {
+              throw new Error('Payment signature verification failed.');
+            }
+            completeOrder({
+              mode: 'razorpay',
+              orderId: verification.orderId,
+              paymentId: verification.paymentId,
+              totals: {
+                subtotal: orderData.subtotal,
+                couponCode: orderData.couponCode,
+                discountAmount: orderData.discountAmount,
+                shippingFee: orderData.shippingFee,
+                total: orderData.total,
+              },
+            });
+          } catch (verifyErr) {
+            setStatus('idle');
+            setPaymentError(
+              verifyErr.message ||
+                'Payment could not be verified. Please contact support with your payment reference.'
+            );
+          }
+        },
+      });
+
+      rzp.on('payment.failed', (failure) => {
+        setStatus('idle');
+        setPaymentError(
+          failure?.error?.description || 'Payment failed in Razorpay. Please try again.'
+        );
+      });
+
+      setStatus('idle');
+      rzp.open();
+    } catch (error) {
+      setStatus('idle');
+      setPaymentError(error.message || 'Unable to start Razorpay checkout.');
+      if (
+        error.code === 'RAZORPAY_NOT_CONFIGURED' ||
+        error.code === 'API_UNAVAILABLE'
+      ) {
+        setShowDemoFallback(true);
+      }
+    }
   }
 
   return (
@@ -94,11 +217,11 @@ export default function CheckoutModal() {
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Demo checkout"
+      aria-label="Checkout"
     >
       {/* Backdrop */}
       <div
-        onClick={handleClose}
+        onClick={() => !isBusy && handleClose()}
         className="absolute inset-0 bg-stone-950/50 backdrop-blur-[2px] animate-fade-in"
       />
 
@@ -108,7 +231,11 @@ export default function CheckoutModal() {
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-200 bg-stone-50/95 px-6 py-4 backdrop-blur-sm">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-500">
-              {confirmedOrder ? 'Receipt · Demo Mode' : 'Demo Mode · No Charge'}
+              {confirmedOrder
+                ? confirmedOrder.mode === 'razorpay'
+                  ? 'Verified · Razorpay Test Mode'
+                  : 'Receipt · Demo Mode'
+                : 'Razorpay Test Mode'}
             </p>
             <h2 className="mt-0.5 text-lg font-medium text-stone-950">
               {confirmedOrder ? 'Order Confirmed' : 'Express Checkout'}
@@ -116,9 +243,10 @@ export default function CheckoutModal() {
           </div>
           <button
             type="button"
+            disabled={isBusy}
             onClick={handleClose}
             aria-label="Close checkout modal"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-200/70 hover:text-stone-900"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-200/70 hover:text-stone-900 disabled:opacity-40"
           >
             <X className="h-4 w-4" strokeWidth={1.8} />
           </button>
@@ -131,10 +259,13 @@ export default function CheckoutModal() {
                 <CheckCircle2 className="h-6 w-6" strokeWidth={1.8} />
               </div>
               <h3 className="mt-4 font-serif text-3xl font-medium text-stone-950">
-                Order Confirmed (Demo Mode)
+                {confirmedOrder.mode === 'razorpay'
+                  ? 'Payment Confirmed'
+                  : 'Order Confirmed (Demo Mode)'}
               </h3>
               <p className="mt-2 text-sm text-stone-600">
-                Thank you, {confirmedOrder.customer.name}. Your simulated order has been received
+                Thank you, {confirmedOrder.customer.name}. Your{' '}
+                {confirmedOrder.mode === 'razorpay' ? 'test payment was verified' : 'simulated order has been received'}{' '}
                 and your cart has been cleared.
               </p>
 
@@ -148,6 +279,11 @@ export default function CheckoutModal() {
                     <p className="mt-0.5 font-mono text-sm font-semibold text-stone-950">
                       {confirmedOrder.orderId}
                     </p>
+                    {confirmedOrder.paymentId && (
+                      <p className="mt-1 font-mono text-[11px] text-stone-500">
+                        Payment: {confirmedOrder.paymentId}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right">
                     <p className="text-[11px] uppercase tracking-[0.14em] text-stone-500">
@@ -206,7 +342,9 @@ export default function CheckoutModal() {
                     </span>
                   </div>
                   <div className="flex justify-between pt-2 text-sm font-semibold text-stone-950">
-                    <span>Total (Demo)</span>
+                    <span>
+                      {confirmedOrder.mode === 'razorpay' ? 'Total Paid (Test)' : 'Total (Demo)'}
+                    </span>
                     <span className="tabular-nums">{formatINR(confirmedOrder.total)}</span>
                   </div>
                 </div>
@@ -221,7 +359,7 @@ export default function CheckoutModal() {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form onSubmit={handleRazorpaySubmit} noValidate className="space-y-4">
               {/* Compact summary */}
               <div className="rounded-sm border border-stone-200 bg-white px-4 py-3 text-xs">
                 <div className="flex items-center justify-between text-stone-600">
@@ -331,21 +469,50 @@ export default function CheckoutModal() {
                 {errors.address && <p className="mt-1 text-xs text-red-600">{errors.address}</p>}
               </div>
 
+              {paymentError && (
+                <div className="flex items-start gap-2 rounded-sm border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>{paymentError}</span>
+                </div>
+              )}
+
               <div className="flex items-start gap-2 rounded-sm bg-stone-200/50 px-3.5 py-2.5 text-xs text-stone-600">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-500" />
                 <span>
-                  This is a simulated demo checkout. No payment details are requested and no real
-                  order is placed.
+                  Secured by Razorpay Checkout (Test Mode). Totals &amp; coupons are verified
+                  server-side before payment.
                 </span>
               </div>
 
               <button
                 type="submit"
-                disabled={items.length === 0}
-                className="w-full rounded-full bg-stone-900 px-6 py-3.5 text-xs font-medium uppercase tracking-[0.16em] text-stone-50 transition-colors hover:bg-stone-800 disabled:bg-stone-300"
+                disabled={items.length === 0 || isBusy}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-stone-900 px-6 py-3.5 text-xs font-medium uppercase tracking-[0.16em] text-stone-50 transition-colors hover:bg-stone-800 disabled:bg-stone-400"
               >
-                Place Demo Order · {formatINR(grandTotal)}
+                {status === 'creating' ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Opening Razorpay...
+                  </>
+                ) : status === 'verifying' ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Verifying Payment...
+                  </>
+                ) : (
+                  <>Pay with Razorpay · {formatINR(grandTotal)}</>
+                )}
               </button>
+
+              {showDemoFallback && (
+                <button
+                  type="button"
+                  onClick={handleDemoOrder}
+                  className="w-full rounded-full border border-stone-300 bg-white px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-stone-700 transition-colors hover:border-stone-900 hover:text-stone-950"
+                >
+                  Complete as Demo Order Instead
+                </button>
+              )}
             </form>
           )}
         </div>

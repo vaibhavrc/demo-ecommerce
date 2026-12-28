@@ -72,3 +72,16 @@ Sanity integration lives in:
    npm run dev
    ```
 6. **Restart the storefront dev server** (`npm run dev`). The footer will switch from `Mock catalog · Sanity CMS ready` to `Powered by Sanity CMS` and load products directly via GROQ.
+
+## Razorpay Test Mode Checkout (Vercel Serverless)
+
+Checkout uses two Vercel serverless functions (`api/create-order.js` and `api/verify-payment.js`) so your secret key never reaches the browser and prices/coupons are verified server-side against Sanity.
+
+1. In [dashboard.razorpay.com](https://dashboard.razorpay.com), stay in **Test Mode** and go to **Account & Settings → API Keys → Generate Test Key**.
+2. In **Vercel → Project Settings → Environment Variables**, add (with **no** `VITE_` prefix):
+   - `RAZORPAY_KEY_ID` = `rzp_test_...`
+   - `RAZORPAY_KEY_SECRET` = your test secret
+3. Redeploy on Vercel. (`vercel.json` excludes `/api/` from the SPA rewrite.)
+4. Test payments using UPI `success@razorpay` or Razorpay's test cards.
+
+> To test `/api/*` routes locally, run `npx vercel dev` instead of `npm run dev`. If Razorpay keys aren't configured yet, the modal lets you finish with **Complete as Demo Order Instead**.
