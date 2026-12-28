@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Minus, Plus, ShoppingBag, Trash2, X, ArrowRight } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { formatINR } from '../lib/formatters';
+import { validateCoupon } from '../lib/sanityClient';
 
 const FREE_SHIPPING_THRESHOLD = 2999;
 
@@ -11,12 +12,21 @@ export default function CartDrawer() {
     items,
     itemCount,
     subtotal,
+    appliedCoupon,
+    discountAmount,
+    discountedSubtotal,
     isCartOpen,
     closeCart,
     updateQuantity,
     removeFromCart,
+    applyCoupon,
+    removeCoupon,
     openCheckout,
   } = useCart();
+
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
 
   useEffect(() => {
     if (!isCartOpen) return undefined;
@@ -29,6 +39,27 @@ export default function CartDrawer() {
 
   const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
   const freeShippingProgress = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
+  const minShortfall =
+    appliedCoupon && appliedCoupon.minOrderValue > subtotal
+      ? appliedCoupon.minOrderValue - subtotal
+      : 0;
+
+  async function handleApplyCoupon(event) {
+    event.preventDefault();
+    setCouponError('');
+    setCheckingCoupon(true);
+    try {
+      const result = await validateCoupon(couponInput, subtotal);
+      if (!result.ok) {
+        setCouponError(result.error);
+        return;
+      }
+      applyCoupon(result.coupon);
+      setCouponInput('');
+    } finally {
+      setCheckingCoupon(false);
+    }
+  }
 
   return (
     <div
@@ -78,7 +109,11 @@ export default function CartDrawer() {
             <p className="text-xs text-stone-600">
               {remainingForFreeShipping > 0 ? (
                 <>
-                  Add <span className="font-medium text-stone-900">{formatINR(remainingForFreeShipping)}</span> more for complimentary shipping.
+                  Add{' '}
+                  <span className="font-medium text-stone-900">
+                    {formatINR(remainingForFreeShipping)}
+                  </span>{' '}
+                  more for complimentary shipping.
                 </>
               ) : (
                 <span className="font-medium text-emerald-800">
@@ -201,11 +236,80 @@ export default function CartDrawer() {
         {/* Footer */}
         {items.length > 0 && (
           <div className="border-t border-stone-200 bg-white px-6 py-5">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-stone-600">Subtotal</span>
-              <span className="text-base font-semibold text-stone-950 tabular-nums">
-                {formatINR(subtotal)}
-              </span>
+            {/* Coupon input or applied tag */}
+            <div className="mb-4 border-b border-stone-100 pb-4">
+              {appliedCoupon ? (
+                <div>
+                  <div className="flex items-center justify-between rounded-sm border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
+                    <div className="flex items-center gap-2 text-emerald-900">
+                      <Tag className="h-3.5 w-3.5 shrink-0" />
+                      <span className="font-semibold tracking-wider">{appliedCoupon.code}</span>
+                      {discountAmount > 0 && (
+                        <span className="text-emerald-700 tabular-nums">
+                          (-{formatINR(discountAmount)})
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeCoupon();
+                        setCouponError('');
+                      }}
+                      aria-label={`Remove coupon ${appliedCoupon.code}`}
+                      className="rounded-full p-0.5 text-emerald-700 transition-colors hover:bg-emerald-100 hover:text-emerald-950"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {minShortfall > 0 && (
+                    <p className="mt-1.5 text-[11px] text-amber-700">
+                      Add {formatINR(minShortfall)} more to apply {appliedCoupon.code}.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handleApplyCoupon} className="space-y-1.5">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value);
+                        if (couponError) setCouponError('');
+                      }}
+                      placeholder="Promo code (e.g. WELCOME10)"
+                      aria-label="Coupon code"
+                      className="flex-1 rounded-full border border-stone-300 bg-stone-50/60 px-3.5 py-2 text-xs uppercase tracking-wider text-stone-900 placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:border-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-900"
+                    />
+                    <button
+                      type="submit"
+                      disabled={checkingCoupon}
+                      className="rounded-full border border-stone-900 px-4 py-2 text-xs font-medium uppercase tracking-[0.12em] text-stone-900 transition-colors hover:bg-stone-900 hover:text-stone-50 disabled:opacity-50"
+                    >
+                      {checkingCoupon ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                  {couponError && <p className="px-1 text-[11px] text-red-600">{couponError}</p>}
+                </form>
+              )}
+            </div>
+
+            <div className="space-y-1.5 text-sm">
+              <div className="flex items-center justify-between text-stone-600">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{formatINR(subtotal)}</span>
+              </div>
+              {discountAmount > 0 && appliedCoupon && (
+                <div className="flex items-center justify-between text-emerald-700">
+                  <span>Discount ({appliedCoupon.code})</span>
+                  <span className="tabular-nums">-{formatINR(discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between pt-1 text-sm font-semibold text-stone-950">
+                <span>Estimated Total</span>
+                <span className="text-base tabular-nums">{formatINR(discountedSubtotal)}</span>
+              </div>
             </div>
             <p className="mt-1 text-xs text-stone-500">
               Taxes included. Shipping confirmed at checkout (Demo Mode).

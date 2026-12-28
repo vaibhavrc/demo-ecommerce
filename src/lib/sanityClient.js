@@ -1,6 +1,7 @@
 import { createClient } from '@sanity/client';
 import { createImageUrlBuilder } from '@sanity/image-url';
 import mockProducts from '../data/products.json';
+import mockCoupons from '../data/coupons.json';
 
 const rawProjectId = (import.meta.env?.VITE_SANITY_PROJECT_ID || '').trim();
 const placeholderIds = new Set(['', 'your_project_id', 'YOUR_PROJECT_ID']);
@@ -174,4 +175,110 @@ export async function fetchProductBySlug(slug) {
 export async function fetchCategories() {
   const products = await fetchProducts();
   return [...new Set(products.map((item) => item.category))];
+}
+
+/**
+ * GROQ query for validating a single coupon code against Sanity.
+ */
+export const COUPON_GROQ_QUERY = `*[_type == "coupon" && upper(code) == upper($code)][0] {
+  "id": _id,
+  code,
+  description,
+  discountType,
+  discountValue,
+  minOrderValue,
+  active,
+  expiresAt
+}`;
+
+/**
+ * Calculate the whole-rupee discount amount for an applied coupon.
+ */
+export function calculateCouponDiscount(coupon, subtotal) {
+  const safeSubtotal = Math.max(0, Number(subtotal) || 0);
+  if (!coupon || safeSubtotal <= 0) return 0;
+
+  const minOrder = Number(coupon.minOrderValue) || 0;
+  if (safeSubtotal < minOrder) return 0;
+
+  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) {
+    return 0;
+  }
+
+  if (coupon.active === false) return 0;
+
+  const rawValue = Math.max(0, Number(coupon.discountValue) || 0);
+  const computed =
+    coupon.discountType === 'percentage'
+      ? Math.round((safeSubtotal * Math.min(100, rawValue)) / 100)
+      : Math.round(rawValue);
+
+  return Math.min(safeSubtotal, computed);
+}
+
+/**
+ * Validate a promo code against Sanity (or local mock coupons when unconfigured).
+ */
+export async function validateCoupon(rawCode, subtotal) {
+  const normalizedCode = (rawCode || '').trim().toUpperCase();
+  if (!normalizedCode) {
+    return { ok: false, error: 'Please enter a coupon code.' };
+  }
+
+  let coupon = null;
+
+  if (sanityClient) {
+    try {
+      coupon = await sanityClient.fetch(COUPON_GROQ_QUERY, { code: normalizedCode });
+    } catch (error) {
+      console.warn('[Sanity] Failed to check coupon; falling back to local mock coupons.', error);
+      coupon =
+        mockCoupons.find((item) => item.code.toUpperCase() === normalizedCode) || null;
+    }
+  } else {
+    coupon =
+      mockCoupons.find((item) => item.code.toUpperCase() === normalizedCode) || null;
+  }
+
+  if (!coupon) {
+    return { ok: false, error: `Coupon "${normalizedCode}" was not found.` };
+  }
+
+  if (coupon.active === false) {
+    return { ok: false, error: `Coupon "${normalizedCode}" is currently inactive.` };
+  }
+
+  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) {
+    return { ok: false, error: `Coupon "${normalizedCode}" has expired.` };
+  }
+
+  const minOrder = Number(coupon.minOrderValue) || 0;
+  if (subtotal < minOrder) {
+    const formattedMin = new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(minOrder);
+    return {
+      ok: false,
+      error: `Add items worth ${formattedMin} or more to use ${normalizedCode}.`,
+    };
+  }
+
+  const normalizedCoupon = {
+    id: coupon.id || coupon._id,
+    code: coupon.code.toUpperCase(),
+    description: coupon.description || '',
+    discountType: coupon.discountType === 'fixed' ? 'fixed' : 'percentage',
+    discountValue: Number(coupon.discountValue) || 0,
+    minOrderValue: minOrder,
+    active: coupon.active !== false,
+    expiresAt: coupon.expiresAt || null,
+  };
+
+  return {
+    ok: true,
+    coupon: normalizedCoupon,
+    discountAmount: calculateCouponDiscount(normalizedCoupon, subtotal),
+  };
 }

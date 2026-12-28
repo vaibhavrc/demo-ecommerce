@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
+import { calculateCouponDiscount } from '../lib/sanityClient';
 
 const STORAGE_KEY = 'kora_cart_v1';
+const COUPON_STORAGE_KEY = 'kora_coupon_v1';
 
 const CartContext = createContext(null);
 
@@ -16,8 +18,21 @@ function loadInitialCart() {
   }
 }
 
+function loadInitialCoupon() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(COUPON_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && parsed.code ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function CartProvider({ children }) {
   const [items, setItems] = useState(loadInitialCart);
+  const [appliedCoupon, setAppliedCoupon] = useState(loadInitialCoupon);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
@@ -29,6 +44,19 @@ export function CartProvider({ children }) {
       // Ignore storage quota or privacy-mode errors gracefully.
     }
   }, [items]);
+
+  // Persist applied coupon to localStorage whenever it changes.
+  useEffect(() => {
+    try {
+      if (appliedCoupon) {
+        window.localStorage.setItem(COUPON_STORAGE_KEY, JSON.stringify(appliedCoupon));
+      } else {
+        window.localStorage.removeItem(COUPON_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota or privacy-mode errors gracefully.
+    }
+  }, [appliedCoupon]);
 
   // Lock body scroll when cart drawer or checkout modal is open.
   useEffect(() => {
@@ -103,8 +131,17 @@ export function CartProvider({ children }) {
     });
   }, []);
 
+  const applyCoupon = useCallback((coupon) => {
+    setAppliedCoupon(coupon);
+  }, []);
+
+  const removeCoupon = useCallback(() => {
+    setAppliedCoupon(null);
+  }, []);
+
   const clearCart = useCallback(() => {
     setItems([]);
+    setAppliedCoupon(null);
   }, []);
 
   const openCart = useCallback(() => setIsCartOpen(true), []);
@@ -127,16 +164,31 @@ export function CartProvider({ children }) {
     [items]
   );
 
+  const discountAmount = useMemo(
+    () => calculateCouponDiscount(appliedCoupon, subtotal),
+    [appliedCoupon, subtotal]
+  );
+
+  const discountedSubtotal = useMemo(
+    () => Math.max(0, subtotal - discountAmount),
+    [subtotal, discountAmount]
+  );
+
   const value = useMemo(
     () => ({
       items,
       itemCount,
       subtotal,
+      appliedCoupon,
+      discountAmount,
+      discountedSubtotal,
       isCartOpen,
       isCheckoutOpen,
       addToCart,
       removeFromCart,
       updateQuantity,
+      applyCoupon,
+      removeCoupon,
       clearCart,
       openCart,
       closeCart,
@@ -147,11 +199,16 @@ export function CartProvider({ children }) {
       items,
       itemCount,
       subtotal,
+      appliedCoupon,
+      discountAmount,
+      discountedSubtotal,
       isCartOpen,
       isCheckoutOpen,
       addToCart,
       removeFromCart,
       updateQuantity,
+      applyCoupon,
+      removeCoupon,
       clearCart,
       openCart,
       closeCart,

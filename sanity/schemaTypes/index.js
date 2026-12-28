@@ -1,3 +1,4 @@
 import { productType } from './product';
+import { couponType } from './coupon';
 
-export const schemaTypes = [productType];
+export const schemaTypes = [productType, couponType];

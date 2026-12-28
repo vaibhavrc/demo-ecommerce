@@ -10,7 +10,16 @@ const INITIAL_FORM = {
 };
 
 export default function CheckoutModal() {
-  const { items, subtotal, isCheckoutOpen, closeCheckout, clearCart } = useCart();
+  const {
+    items,
+    subtotal,
+    appliedCoupon,
+    discountAmount,
+    discountedSubtotal,
+    isCheckoutOpen,
+    closeCheckout,
+    clearCart,
+  } = useCart();
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
   const [confirmedOrder, setConfirmedOrder] = useState(null);
@@ -34,7 +43,7 @@ export default function CheckoutModal() {
   if (!isCheckoutOpen) return null;
 
   const shippingFee = subtotal >= 2999 || subtotal === 0 ? 0 : 149;
-  const grandTotal = subtotal + shippingFee;
+  const grandTotal = discountedSubtotal + shippingFee;
 
   function validate() {
     const nextErrors = {};
@@ -65,6 +74,8 @@ export default function CheckoutModal() {
       },
       items: items.map((entry) => ({ ...entry })),
       subtotal,
+      couponCode: discountAmount > 0 && appliedCoupon ? appliedCoupon.code : null,
+      discountAmount,
       shippingFee,
       total: grandTotal,
       placedAt: new Date().toLocaleDateString('en-IN', {
@@ -178,6 +189,14 @@ export default function CheckoutModal() {
                     <span>Subtotal</span>
                     <span className="tabular-nums">{formatINR(confirmedOrder.subtotal)}</span>
                   </div>
+                  {confirmedOrder.discountAmount > 0 && confirmedOrder.couponCode && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Discount ({confirmedOrder.couponCode})</span>
+                      <span className="tabular-nums">
+                        -{formatINR(confirmedOrder.discountAmount)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-stone-600">
                     <span>Shipping</span>
                     <span className="tabular-nums">
@@ -213,6 +232,12 @@ export default function CheckoutModal() {
                     {formatINR(subtotal)}
                   </span>
                 </div>
+                {discountAmount > 0 && appliedCoupon && (
+                  <div className="mt-1 flex items-center justify-between text-emerald-700">
+                    <span>Coupon ({appliedCoupon.code})</span>
+                    <span className="font-medium tabular-nums">-{formatINR(discountAmount)}</span>
+                  </div>
+                )}
                 <div className="mt-1 flex items-center justify-between text-stone-600">
                   <span>Standard shipping</span>
                   <span className="tabular-nums">

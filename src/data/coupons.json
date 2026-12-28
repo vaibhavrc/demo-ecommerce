@@ -1,0 +1,22 @@
+[
+  {
+    "id": "coupon-welcome10",
+    "code": "WELCOME10",
+    "description": "10% off your order",
+    "discountType": "percentage",
+    "discountValue": 10,
+    "minOrderValue": 0,
+    "active": true,
+    "expiresAt": null
+  },
+  {
+    "id": "coupon-flat500",
+    "code": "FLAT500",
+    "description": "₹500 off orders above ₹2,500",
+    "discountType": "fixed",
+    "discountValue": 500,
+    "minOrderValue": 2500,
+    "active": true,
+    "expiresAt": null
+  }
+]
