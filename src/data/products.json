@@ -1,0 +1,130 @@
+[
+  {
+    "id": "prod-01",
+    "title": "Heavyweight Linen Overshirt",
+    "slug": "heavyweight-linen-overshirt",
+    "price": 3499,
+    "category": "Apparel",
+    "stockCount": 12,
+    "variants": ["S", "M", "L", "XL"],
+    "images": [
+      "/images/prod-01.jpg",
+      "/images/hero.jpg",
+      "/images/prod-02.jpg"
+    ],
+    "description": "Cut in a relaxed boxy silhouette from 240 GSM enzyme-washed European flax linen. Finished with corozo nut buttons, twin chest patch pockets, and French interior seams so it wears cleanly as a light jacket or standalone shirt.",
+    "featured": true
+  },
+  {
+    "id": "prod-02",
+    "title": "Relaxed Organic Cotton Kurta",
+    "slug": "relaxed-organic-cotton-kurta",
+    "price": 2699,
+    "category": "Apparel",
+    "stockCount": 3,
+    "variants": ["S", "M", "L", "XL"],
+    "images": [
+      "/images/prod-02.jpg",
+      "/images/prod-01.jpg",
+      "/images/hero.jpg"
+    ],
+    "description": "A contemporary take on the classic mandarin-collar kurta, woven from breathable rain-fed organic slub cotton. Features a concealed half-placket, deep side pockets, and a softly curved hem tailored for effortless year-round wear.",
+    "featured": true
+  },
+  {
+    "id": "prod-03",
+    "title": "Merino Blend Knit Cardigan",
+    "slug": "merino-blend-knit-cardigan",
+    "price": 4299,
+    "category": "Apparel",
+    "stockCount": 0,
+    "variants": ["S", "M", "L"],
+    "images": [
+      "/images/prod-03.jpg",
+      "/images/prod-01.jpg",
+      "/images/prod-02.jpg"
+    ],
+    "description": "Fine-gauge rib-knit cardigan spun from a soft merino wool and organic cotton blend. Designed with dropped shoulders, horn buttons, and generous cuffs for cozy evening layering without unnecessary bulk.",
+    "featured": false
+  },
+  {
+    "id": "prod-04",
+    "title": "Wide-Leg Raw Denim Trousers",
+    "slug": "wide-leg-raw-denim-trousers",
+    "price": 3899,
+    "category": "Apparel",
+    "stockCount": 8,
+    "variants": ["28", "30", "32", "34"],
+    "images": [
+      "/images/prod-04.jpg",
+      "/images/prod-01.jpg",
+      "/images/hero.jpg"
+    ],
+    "description": "Tailored from 12.5 oz raw indigo selvedge denim with a high-rise waist and a clean, sweeping wide leg. Engineered with tonal topstitching and reinforced welt pockets so the fabric breaks in uniquely to its wearer.",
+    "featured": false
+  },
+  {
+    "id": "prod-05",
+    "title": "Hand-Thrown Stoneware Mug Set",
+    "slug": "hand-thrown-stoneware-mug-set",
+    "price": 1850,
+    "category": "Homeware",
+    "stockCount": 15,
+    "variants": ["Oat", "Charcoal", "Sand"],
+    "images": [
+      "/images/prod-05.jpg",
+      "/images/hero.jpg",
+      "/images/prod-06.jpg"
+    ],
+    "description": "Wheel-thrown by partner potters in Jaipur using iron-rich speckled stoneware clay. Sold as a pair of 280 ml mugs with a satin lead-free glaze and gently rounded handles shaped for comfortable morning pours. Dishwasher and microwave safe.",
+    "featured": true
+  },
+  {
+    "id": "prod-06",
+    "title": "Fluted Ceramic Table Vase",
+    "slug": "fluted-ceramic-table-vase",
+    "price": 2299,
+    "category": "Homeware",
+    "stockCount": 2,
+    "variants": ["Small", "Tall"],
+    "images": [
+      "/images/prod-06.jpg",
+      "/images/hero.jpg",
+      "/images/prod-05.jpg"
+    ],
+    "description": "Sculptural slip-cast stoneware vase finished in a quiet matte chalk glaze. Its subtle vertical fluting catches shifting daylight, making it equally calm holding fresh branches or standing solo on an oak console.",
+    "featured": true
+  },
+  {
+    "id": "prod-07",
+    "title": "Woven Waffle Cotton Throw",
+    "slug": "woven-waffle-cotton-throw",
+    "price": 2999,
+    "category": "Living",
+    "stockCount": 9,
+    "variants": ["Natural", "Sage", "Slate"],
+    "images": [
+      "/images/prod-07.jpg",
+      "/images/hero.jpg",
+      "/images/prod-05.jpg"
+    ],
+    "description": "Generously sized 140 × 200 cm honeycomb waffle throw loomed from 100% combed long-staple cotton. Pre-washed for immediate softness and breathability, finished with delicate hand-knotted short fringes.",
+    "featured": false
+  },
+  {
+    "id": "prod-08",
+    "title": "Brushed Brass Desk Lamp",
+    "slug": "brushed-brass-desk-lamp",
+    "price": 5499,
+    "category": "Living",
+    "stockCount": 5,
+    "variants": ["Matte Black", "Warm Brass"],
+    "images": [
+      "/images/prod-08.jpg",
+      "/images/hero.jpg",
+      "/images/prod-06.jpg"
+    ],
+    "description": "Architectural reading lamp featuring a softly curved dome shade, weighted stone-balanced base, and solid brushed brass stem. Fitted with a braided cotton cord, inline toggle switch, and warm-spectrum LED bulb compatibility.",
+    "featured": false
+  }
+]

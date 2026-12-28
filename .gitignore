@@ -1,0 +1,23 @@
+# Dependencies
+node_modules
+sanity/node_modules
+
+# Build outputs
+dist
+dist-ssr
+sanity/dist
+sanity/.sanity
+
+# Environment files & secrets
+.env
+.env.local
+.env.*.local
+sanity/.env
+sanity/.env.local
+sanity/.env.*.local
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
