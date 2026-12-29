@@ -131,37 +131,34 @@ export async function fulfillOrderAtomically({
     const tx = client.transaction();
 
     if (stockIssues.length === 0) {
-      tx.patch(order._id, {
-        ifRevisionId: order._rev,
-        set: {
+      tx.patch(order._id, (p) =>
+        p.ifRevisionId(order._rev).set({
           status: 'paid',
           stockAdjusted: true,
           razorpayPaymentId,
           confirmedVia,
           paidAt: now,
-        },
-      });
+        })
+      );
 
       for (const [pid, qty] of qtyByProduct.entries()) {
         const product = productMap.get(pid);
-        tx.patch(product._id, {
-          ifRevisionId: product._rev,
-          dec: { stockCount: qty },
-        });
+        tx.patch(product._id, (p) =>
+          p.ifRevisionId(product._rev).dec({ stockCount: qty })
+        );
       }
     } else {
       // Payment is captured, so keep an audit trail for manual refund/restock instead of failing.
-      tx.patch(order._id, {
-        ifRevisionId: order._rev,
-        set: {
+      tx.patch(order._id, (p) =>
+        p.ifRevisionId(order._rev).set({
           status: 'paid_needs_review',
           stockAdjusted: false,
           razorpayPaymentId,
           confirmedVia,
           paidAt: now,
           notes: `Stock conflict at payment capture: ${stockIssues.join('; ')}.`,
-        },
-      });
+        })
+      );
     }
 
     try {
