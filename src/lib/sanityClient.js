@@ -282,3 +282,54 @@ export async function validateCoupon(rawCode, subtotal) {
     discountAmount: calculateCouponDiscount(normalizedCoupon, subtotal),
   };
 }
+
+export const DEFAULT_STORE_SETTINGS = {
+  freeShippingThreshold: 2999,
+  flatShippingFee: 149,
+  estimatedDeliveryTime: '3–5 business days',
+  dispatchTime: 'Within 48 hours',
+};
+
+export const STORE_SETTINGS_GROQ_QUERY = `*[_id == "storeSettings"][0] {
+  freeShippingThreshold,
+  flatShippingFee,
+  estimatedDeliveryTime,
+  dispatchTime
+}`;
+
+function normalizeStoreSettings(doc) {
+  if (!doc) return { ...DEFAULT_STORE_SETTINGS };
+  const threshold = Number(doc.freeShippingThreshold);
+  const fee = Number(doc.flatShippingFee);
+  return {
+    freeShippingThreshold:
+      Number.isFinite(threshold) && threshold >= 0
+        ? Math.round(threshold)
+        : DEFAULT_STORE_SETTINGS.freeShippingThreshold,
+    flatShippingFee:
+      Number.isFinite(fee) && fee >= 0
+        ? Math.round(fee)
+        : DEFAULT_STORE_SETTINGS.flatShippingFee,
+    estimatedDeliveryTime:
+      (doc.estimatedDeliveryTime || '').trim() ||
+      DEFAULT_STORE_SETTINGS.estimatedDeliveryTime,
+    dispatchTime:
+      (doc.dispatchTime || '').trim() || DEFAULT_STORE_SETTINGS.dispatchTime,
+  };
+}
+
+/**
+ * Fetch store shipping & delivery settings from Sanity (with safe defaults).
+ */
+export async function fetchStoreSettings() {
+  if (!sanityClient) {
+    return { ...DEFAULT_STORE_SETTINGS };
+  }
+  try {
+    const doc = await sanityClient.fetch(STORE_SETTINGS_GROQ_QUERY);
+    return normalizeStoreSettings(doc);
+  } catch (error) {
+    console.warn('[Sanity] Failed to fetch storeSettings; using defaults.', error);
+    return { ...DEFAULT_STORE_SETTINGS };
+  }
+}

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { getSanityWriteClient } from './_lib/sanityServer.js';
+import { fulfillOrderAtomically } from './_lib/fulfillOrder.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -54,9 +56,36 @@ export default async function handler(req, res) {
     });
   }
 
-  return res.status(200).json({
-    verified: true,
-    orderId,
-    paymentId,
-  });
+  const sanityClient = getSanityWriteClient();
+  if (!sanityClient) {
+    return res.status(503).json({
+      verified: false,
+      code: 'SANITY_NOT_CONFIGURED',
+      error: 'Sanity write credentials are missing on the server.',
+    });
+  }
+
+  try {
+    const result = await fulfillOrderAtomically({
+      client: sanityClient,
+      razorpayOrderId: orderId,
+      razorpayPaymentId: paymentId,
+      confirmedVia: 'verify_endpoint',
+    });
+
+    return res.status(200).json({
+      verified: true,
+      orderId: result.orderId,
+      paymentId: result.paymentId,
+      status: result.status,
+      alreadyFulfilled: result.alreadyFulfilled,
+    });
+  } catch (error) {
+    console.error('[verify-payment] Order fulfillment error:', error);
+    return res.status(500).json({
+      verified: false,
+      error:
+        'Payment signature is valid, but recording the order failed. The Razorpay webhook will retry automatically.',
+    });
+  }
 }

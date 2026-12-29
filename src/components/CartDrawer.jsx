@@ -5,8 +5,6 @@ import { useCart } from '../context/CartContext';
 import { formatINR } from '../lib/formatters';
 import { validateCoupon } from '../lib/sanityClient';
 
-const FREE_SHIPPING_THRESHOLD = 2999;
-
 export default function CartDrawer() {
   const {
     items,
@@ -14,7 +12,11 @@ export default function CartDrawer() {
     subtotal,
     appliedCoupon,
     discountAmount,
-    discountedSubtotal,
+    storeSettings,
+    shippingFee,
+    grandTotal,
+    remainingForFreeShipping,
+    freeShippingProgress,
     isCartOpen,
     closeCart,
     updateQuantity,
@@ -37,8 +39,6 @@ export default function CartDrawer() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCartOpen, closeCart]);
 
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const freeShippingProgress = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
   const minShortfall =
     appliedCoupon && appliedCoupon.minOrderValue > subtotal
       ? appliedCoupon.minOrderValue - subtotal
@@ -306,13 +306,22 @@ export default function CartDrawer() {
                   <span className="tabular-nums">-{formatINR(discountAmount)}</span>
                 </div>
               )}
+              <div className="flex items-center justify-between text-stone-600">
+                <span>Shipping</span>
+                <span className="tabular-nums">
+                  {shippingFee === 0 ? 'Free' : formatINR(shippingFee)}
+                </span>
+              </div>
               <div className="flex items-center justify-between pt-1 text-sm font-semibold text-stone-950">
                 <span>Estimated Total</span>
-                <span className="text-base tabular-nums">{formatINR(discountedSubtotal)}</span>
+                <span className="text-base tabular-nums">{formatINR(grandTotal)}</span>
               </div>
             </div>
-            <p className="mt-1 text-xs text-stone-500">
-              Taxes included. Shipping confirmed at checkout (Demo Mode).
+            <p className="mt-1.5 text-xs text-stone-500">
+              Taxes included · Est. delivery:{' '}
+              <span className="font-medium text-stone-700">
+                {storeSettings.estimatedDeliveryTime}
+              </span>
             </p>
             <button
               type="button"

@@ -20,7 +20,9 @@ export default function CheckoutModal() {
     subtotal,
     appliedCoupon,
     discountAmount,
-    discountedSubtotal,
+    storeSettings,
+    shippingFee,
+    grandTotal,
     isCheckoutOpen,
     closeCheckout,
     clearCart,
@@ -53,8 +55,6 @@ export default function CheckoutModal() {
 
   if (!isCheckoutOpen) return null;
 
-  const shippingFee = subtotal >= 2999 || subtotal === 0 ? 0 : 149;
-  const grandTotal = discountedSubtotal + shippingFee;
   const isBusy = status !== 'idle';
 
   function validate() {
@@ -89,6 +89,8 @@ export default function CheckoutModal() {
         totals?.couponCode ?? (discountAmount > 0 && appliedCoupon ? appliedCoupon.code : null),
       discountAmount: totals?.discountAmount ?? discountAmount,
       shippingFee: totals?.shippingFee ?? shippingFee,
+      estimatedDeliveryTime:
+        totals?.estimatedDeliveryTime ?? storeSettings.estimatedDeliveryTime,
       total: totals?.total ?? grandTotal,
       placedAt: new Date().toLocaleDateString('en-IN', {
         day: 'numeric',
@@ -178,6 +180,7 @@ export default function CheckoutModal() {
                 couponCode: orderData.couponCode,
                 discountAmount: orderData.discountAmount,
                 shippingFee: orderData.shippingFee,
+                estimatedDeliveryTime: orderData.estimatedDeliveryTime,
                 total: orderData.total,
               },
             });
@@ -299,6 +302,14 @@ export default function CheckoutModal() {
                     {confirmedOrder.customer.name} · {confirmedOrder.customer.phone}
                   </p>
                   <p className="mt-0.5 leading-relaxed">{confirmedOrder.customer.address}</p>
+                  {confirmedOrder.estimatedDeliveryTime && (
+                    <p className="mt-1.5 text-[11px] text-stone-500">
+                      Estimated delivery:{' '}
+                      <span className="font-medium text-stone-800">
+                        {confirmedOrder.estimatedDeliveryTime}
+                      </span>
+                    </p>
+                  )}
                 </div>
 
                 <ul className="divide-y divide-stone-100 py-2">
@@ -381,6 +392,10 @@ export default function CheckoutModal() {
                   <span className="tabular-nums">
                     {shippingFee === 0 ? 'Free' : formatINR(shippingFee)}
                   </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between text-stone-500">
+                  <span>Estimated delivery</span>
+                  <span>{storeSettings.estimatedDeliveryTime}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between border-t border-stone-100 pt-2 text-sm font-semibold text-stone-950">
                   <span>Order Total</span>

@@ -75,13 +75,23 @@ Sanity integration lives in:
 
 ## Razorpay Test Mode Checkout (Vercel Serverless)
 
-Checkout uses two Vercel serverless functions (`api/create-order.js` and `api/verify-payment.js`) so your secret key never reaches the browser and prices/coupons are verified server-side against Sanity.
+Checkout uses three Vercel serverless functions so secret keys never reach the browser, prices/coupons are verified strictly against Sanity (fails closed with `503` if Sanity is unreachable), verified orders are saved in Sanity, and stock is decremented atomically with `ifRevisionId` transactions:
+
+- `api/create-order.js` — Re-computes INR totals strictly from Sanity (no mock JSON fallback), creates the Razorpay order, and saves a `pending` order snapshot in Sanity.
+- `api/verify-payment.js` — Verifies the `HMAC-SHA256` signature and atomically marks the order `paid` + decrements `stockCount`.
+- `api/razorpay-webhook.js` — Verifies the raw-body `x-razorpay-signature` header for `payment.captured` and runs the same idempotent atomic fulfillment if the customer closes their tab early.
 
 1. In [dashboard.razorpay.com](https://dashboard.razorpay.com), stay in **Test Mode** and go to **Account & Settings → API Keys → Generate Test Key**.
-2. In **Vercel → Project Settings → Environment Variables**, add (with **no** `VITE_` prefix):
+2. In **Account & Settings → Webhooks → Add New Webhook**:
+   - **Webhook URL:** `https://<your-vercel-domain>/api/razorpay-webhook`
+   - **Secret:** choose a strong secret string
+   - **Active Events:** check **`payment.captured`**
+3. In **Vercel → Project Settings → Environment Variables**, add (with **no** `VITE_` prefix on secrets):
+   - `SANITY_API_WRITE_TOKEN` = your Sanity Editor write token
    - `RAZORPAY_KEY_ID` = `rzp_test_...`
    - `RAZORPAY_KEY_SECRET` = your test secret
-3. Redeploy on Vercel. (`vercel.json` excludes `/api/` from the SPA rewrite.)
-4. Test payments using UPI `success@razorpay` or Razorpay's test cards.
+   - `RAZORPAY_WEBHOOK_SECRET` = the exact webhook secret from step 2
+4. Redeploy on Vercel. (`vercel.json` excludes `/api/` from the SPA rewrite.)
+5. Test payments using UPI `success@razorpay` or Razorpay's test cards.
 
-> To test `/api/*` routes locally, run `npx vercel dev` instead of `npm run dev`. If Razorpay keys aren't configured yet, the modal lets you finish with **Complete as Demo Order Instead**.
+> To test `/api/*` routes locally, run `npx vercel dev` instead of `npm run dev`. If keys aren't configured yet, the modal lets you finish with **Complete as Demo Order Instead**.

@@ -1,5 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
-import { calculateCouponDiscount } from '../lib/sanityClient';
+import {
+  calculateCouponDiscount,
+  DEFAULT_STORE_SETTINGS,
+  fetchStoreSettings,
+} from '../lib/sanityClient';
 
 const STORAGE_KEY = 'kora_cart_v1';
 const COUPON_STORAGE_KEY = 'kora_coupon_v1';
@@ -33,8 +37,20 @@ function loadInitialCoupon() {
 export function CartProvider({ children }) {
   const [items, setItems] = useState(loadInitialCart);
   const [appliedCoupon, setAppliedCoupon] = useState(loadInitialCoupon);
+  const [storeSettings, setStoreSettings] = useState(DEFAULT_STORE_SETTINGS);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+
+  // Load store-wide shipping & delivery settings from Sanity once on mount.
+  useEffect(() => {
+    let active = true;
+    fetchStoreSettings().then((settings) => {
+      if (active) setStoreSettings(settings);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Persist cart items to localStorage whenever they change.
   useEffect(() => {
@@ -174,6 +190,30 @@ export function CartProvider({ children }) {
     [subtotal, discountAmount]
   );
 
+  const freeShippingThreshold = storeSettings.freeShippingThreshold;
+  const flatShippingFee = storeSettings.flatShippingFee;
+
+  const shippingFee = useMemo(() => {
+    if (subtotal <= 0 || flatShippingFee <= 0) return 0;
+    if (freeShippingThreshold === 0) return 0;
+    return subtotal >= freeShippingThreshold ? 0 : flatShippingFee;
+  }, [subtotal, freeShippingThreshold, flatShippingFee]);
+
+  const grandTotal = useMemo(
+    () => discountedSubtotal + shippingFee,
+    [discountedSubtotal, shippingFee]
+  );
+
+  const remainingForFreeShipping = useMemo(() => {
+    if (freeShippingThreshold <= 0 || flatShippingFee <= 0) return 0;
+    return Math.max(0, freeShippingThreshold - subtotal);
+  }, [freeShippingThreshold, flatShippingFee, subtotal]);
+
+  const freeShippingProgress = useMemo(() => {
+    if (freeShippingThreshold <= 0 || flatShippingFee <= 0) return 100;
+    return Math.min(100, (subtotal / freeShippingThreshold) * 100);
+  }, [freeShippingThreshold, flatShippingFee, subtotal]);
+
   const value = useMemo(
     () => ({
       items,
@@ -182,6 +222,11 @@ export function CartProvider({ children }) {
       appliedCoupon,
       discountAmount,
       discountedSubtotal,
+      storeSettings,
+      shippingFee,
+      grandTotal,
+      remainingForFreeShipping,
+      freeShippingProgress,
       isCartOpen,
       isCheckoutOpen,
       addToCart,
@@ -202,6 +247,11 @@ export function CartProvider({ children }) {
       appliedCoupon,
       discountAmount,
       discountedSubtotal,
+      storeSettings,
+      shippingFee,
+      grandTotal,
+      remainingForFreeShipping,
+      freeShippingProgress,
       isCartOpen,
       isCheckoutOpen,
       addToCart,

@@ -8,7 +8,7 @@ import ProductCard from '../components/ProductCard';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
-  const { addToCart, openCart } = useCart();
+  const { addToCart, openCart, storeSettings } = useCart();
 
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
@@ -273,7 +273,22 @@ export default function ProductDetailPage() {
             <div className="mt-8 space-y-3 border-t border-stone-200 pt-6 text-xs text-stone-600">
               <div className="flex items-start gap-3">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" strokeWidth={1.6} />
-                <p>Free standard delivery across India on orders above ₹2,999. Dispatches within 48 hours.</p>
+                <p>
+                  {storeSettings.freeShippingThreshold > 0 && storeSettings.flatShippingFee > 0 ? (
+                    <>
+                      Free standard delivery on orders above{' '}
+                      {formatINR(storeSettings.freeShippingThreshold)} (otherwise{' '}
+                      {formatINR(storeSettings.flatShippingFee)} flat).{' '}
+                    </>
+                  ) : (
+                    <>Complimentary standard delivery on all orders. </>
+                  )}
+                  Dispatches {storeSettings.dispatchTime.toLowerCase()} · Est. delivery:{' '}
+                  <span className="font-medium text-stone-800">
+                    {storeSettings.estimatedDeliveryTime}
+                  </span>
+                  .
+                </p>
               </div>
               <div className="flex items-start gap-3">
                 <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" strokeWidth={1.6} />

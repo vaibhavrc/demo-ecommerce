@@ -2,29 +2,37 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
+import { useCart } from '../context/CartContext';
+import { formatINR } from '../lib/formatters';
 import { fetchFeaturedProducts } from '../lib/sanityClient';
 
-const VALUE_PROPS = [
-  {
-    icon: Truck,
-    title: 'Fast Shipping',
-    description: 'Dispatched within 48 hours across India with complimentary delivery over ₹2,999.',
-  },
-  {
-    icon: RotateCcw,
-    title: 'Easy Returns',
-    description: 'Simple 14-day exchanges and hassle-free returns on unworn and unused pieces.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Secure Checkout',
-    description: 'Protected order flow with transparent INR pricing and zero hidden charges.',
-  },
-];
-
 export default function HomePage() {
+  const { storeSettings } = useCart();
   const [featured, setFeatured] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const shippingDescription =
+    storeSettings.freeShippingThreshold > 0 && storeSettings.flatShippingFee > 0
+      ? `Dispatched ${storeSettings.dispatchTime.toLowerCase()} (est. ${storeSettings.estimatedDeliveryTime}). Free over ${formatINR(storeSettings.freeShippingThreshold)}.`
+      : `Dispatched ${storeSettings.dispatchTime.toLowerCase()} with free delivery (est. ${storeSettings.estimatedDeliveryTime}).`;
+
+  const valueProps = [
+    {
+      icon: Truck,
+      title: 'Fast Shipping',
+      description: shippingDescription,
+    },
+    {
+      icon: RotateCcw,
+      title: 'Easy Returns',
+      description: 'Simple 14-day exchanges and hassle-free returns on unworn and unused pieces.',
+    },
+    {
+      icon: ShieldCheck,
+      title: 'Secure Checkout',
+      description: 'Protected order flow with transparent INR pricing and zero hidden charges.',
+    },
+  ];
 
   useEffect(() => {
     let active = true;
@@ -125,7 +133,7 @@ export default function HomePage() {
       <section className="border-y border-stone-200 bg-stone-100/60">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-8">
-            {VALUE_PROPS.map(({ icon: Icon, title, description }) => (
+            {valueProps.map(({ icon: Icon, title, description }) => (
               <div key={title} className="flex flex-col items-start md:items-center md:text-center">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full border border-stone-300 bg-stone-50 text-stone-800">
                   <Icon className="h-5 w-5" strokeWidth={1.5} />
